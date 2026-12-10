@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#24384f">
+  <title>Lese-App</title>
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="kopf">
+    <a class="marke" href="#/">Lese-App</a>
+    <div class="kopf-rechts">
+      <button class="hilfen-knopf" id="hilfen-knopf" aria-expanded="false" aria-controls="hilfen" hidden>Lesehilfen</button>
+      <a class="klasse-knopf" id="klasse-knopf" href="#/" hidden></a>
+    </div>
+  </header>
+  <section class="hilfen" id="hilfen" aria-label="Lesehilfen" hidden></section>
+  <main id="seite"></main>
+  <p class="kurz" id="kurz" role="status"></p>
+  <noscript>Bitte schalte JavaScript im Browser ein, damit die Lese-App funktioniert.</noscript>
+  <script src="texte-1-5.js"></script>
+  <script src="texte-6-10.js"></script>
+  <script src="silben.js"></script>
+  <script src="sprache.js"></script>
+  <script src="eigene.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
