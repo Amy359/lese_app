@@ -25,7 +25,7 @@
 
   /* ---------- Speicher: nur in diesem Browser ---------- */
 
-  const STANDARD = { groesse: 1, abstand: 1, silben: false };
+  const STANDARD = { groesse: 1, abstand: 1, silben: false, stimme: "" };
   let speicher = { klasse: null, gesehen: {}, eigene: [], wurm: [], hilfen: { ...STANDARD } };
   try {
     const alt = JSON.parse(localStorage.getItem("leseapp"));
@@ -37,6 +37,7 @@
         if ([0, 1, 2, 3, 4].includes(alt.hilfen.groesse)) speicher.hilfen.groesse = alt.hilfen.groesse;
         if ([0, 1, 2, 3].includes(alt.hilfen.abstand)) speicher.hilfen.abstand = alt.hilfen.abstand;
         speicher.hilfen.silben = alt.hilfen.silben === true;
+        if (typeof alt.hilfen.stimme === "string") speicher.hilfen.stimme = alt.hilfen.stimme.slice(0, 200);
       }
       if (Array.isArray(alt.eigene)) speicher.eigene = alt.eigene.filter(t => t && typeof t.id === "string" && FARBEN[t.klasse] && Array.isArray(t.absaetze));
     }
@@ -60,6 +61,7 @@
       else if (wert !== false && wert != null) knoten.setAttribute(k, wert);
     }
     knoten.append(...kinder.filter(k => k != null));
+    if (/\bknopf\b/.test(knoten.className) && kinder.length === 1 && typeof kinder[0] === "string") Symbole.beschriften(knoten, kinder[0]);
     return knoten;
   }
 
@@ -187,19 +189,20 @@
     hinweis = "";
     const hatFragen = Object.values(vorrat(text)).some(liste => liste.length);
     const moeglichkeiten = [
-      ["lesen", "Selbst lesen", "In deinem Tempo"],
-      ["mitlesen", "Mitlesen", "Die App liest vor"],
-      ["vorlesen", "Vorlesen", Sprache.kannZuhoeren ? "Die App hört dir zu" : "Satz für Satz"],
-      ["fragen", "Fragen zum Text", "Jedes Mal andere"],
-      ["woerter", "Wörter üben", "Anhören, sagen, bauen"]
+      ["lesen", "Selbst lesen", "In deinem Tempo", "buch"],
+      ["mitlesen", "Mitlesen", "Die App liest vor", "lautsprecher"],
+      ["vorlesen", "Vorlesen", Sprache.kannZuhoeren ? "Die App hört dir zu" : "Satz für Satz", "mikrofon"],
+      ["fragen", "Fragen zum Text", "Jedes Mal andere", "frage"],
+      ["woerter", "Wörter üben", "Anhören, sagen, bauen", "bausteine"]
     ].filter(([ziel]) => ziel !== "fragen" || hatFragen);
     zeigen(
       zurueck("#/texte", "Andere Texte"),
       el("h1", {}, text.titel),
       nachricht ? el("p", { class: "meldung gut", role: "status" }, nachricht) : "",
       el("p", { class: "unterzeile" }, "Was möchtest du machen?"),
-      el("div", { class: "karten" }, ...moeglichkeiten.map(([ziel, name, info]) =>
-        el("a", { class: "karte", href: "#/" + ziel + "/" + text.id }, el("strong", {}, name), el("small", {}, info)))),
+      el("div", { class: "karten moeglich" }, ...moeglichkeiten.map(([ziel, name, info, bild]) =>
+        el("a", { class: "karte", href: "#/" + ziel + "/" + text.id },
+          el("span", { class: "kreis" }, Symbole.bild(bild)), el("strong", {}, name), el("small", {}, info)))),
       hatFragen ? "" : el("p", { class: "unterzeile" }, "Für Fragen ist der Text noch zu kurz."),
       text.eigen ? erwachsenenBereich(text) : ""
     );
@@ -247,24 +250,41 @@
     hilfenKnopf.setAttribute("aria-expanded", String(offen));
     if (!offen) return;
     const h = speicher.hilfen;
-    const regler = (name, feld, max, weniger, mehr) => {
+    const regler = (titel, feld, max, weniger, mehr) => {
       const knopf = (schritt, zeichen, wort) => el("button", {
         class: "knopf", "aria-label": wort, disabled: schritt < 0 ? h[feld] === 0 : h[feld] === max,
         onclick() { h[feld] += schritt; sichern(); hilfenAnwenden(); hilfenZeigen(true); (hilfenFeld.querySelector('[aria-label="' + wort + '"]:not(:disabled)') || hilfenKnopf).focus(); }
       }, zeichen);
-      return el("div", { class: "regler" }, el("span", {}, name), knopf(-1, "–", weniger), knopf(1, "+", mehr));
+      return el("div", { class: "regler" }, el("span", { class: "regler-name" }, titel), knopf(-1, "–", weniger), knopf(1, "+", mehr));
     };
     const silben = el("button", {
       class: "knopf", "aria-pressed": String(h.silben),
       onclick() { h.silben = !h.silben; sichern(); hilfenAnwenden(); silben.setAttribute("aria-pressed", String(h.silben)); }
     }, el("span", { class: "silbe-a" }, "Sil"), el("span", { class: "silbe-b" }, "ben"), "\u00a0farbig");
     hilfenFeld.replaceChildren(
-      regler("Schrift", "groesse", GROESSEN.length - 1, "Schrift kleiner", "Schrift größer"),
-      regler("Zeilen", "abstand", ABSTAENDE.length - 1, "Zeilen enger", "Zeilen weiter"),
+      regler(el("span", { class: "schrift-bild", "aria-hidden": "true" }, "A", el("small", {}, "A")), "groesse", GROESSEN.length - 1, "Schrift kleiner", "Schrift größer"),
+      regler(Symbole.bild("zeilen"), "abstand", ABSTAENDE.length - 1, "Zeilen enger", "Zeilen weiter"),
       silben,
+      stimmenWahl(),
       el("p", {}, Sprache.kannSprechen ? "Tippe beim Lesen ein Wort an, dann hörst du es." : ""));
   }
+  hilfenKnopf.prepend(Symbole.bild("brille"));
   hilfenKnopf.addEventListener("click", () => hilfenZeigen(hilfenFeld.hidden));
+
+  function stimmenWahl() {
+    const liste = Sprache.kannSprechen ? Sprache.stimmenListe() : [];
+    if (liste.length < 2) return "";
+    const auswahl = el("select", { class: "feld", id: "stimme", "aria-label": "Stimme" });
+    liste.forEach(s => auswahl.append(el("option", { value: s.name, selected: s.name === speicher.hilfen.stimme },
+      s.kurz + (s.natuerlich ? " (natürlich)" : ""))));
+    auswahl.addEventListener("change", () => {
+      speicher.hilfen.stimme = auswahl.value;
+      Sprache.stimmeWaehlen(auswahl.value);
+      sichern();
+      Sprache.sprechen("Hallo! So klinge ich.", { tempo: grundTempo(), beiFehler: kurzSagen });
+    });
+    return el("div", { class: "regler" }, el("span", { class: "regler-name", "aria-hidden": "true" }, Symbole.bild("lautsprecher")), auswahl);
+  }
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !hilfenFeld.hidden) { hilfenZeigen(false); hilfenKnopf.focus(); } });
 
   // Kurze Nachricht am unteren Rand
@@ -598,7 +618,7 @@
           class: "knopf", "aria-expanded": "false", "aria-controls": "textblatt",
           onclick() {
             textBlatt.hidden = !textBlatt.hidden;
-            textKnopf.textContent = textBlatt.hidden ? "Text zeigen" : "Text ausblenden";
+            Symbole.beschriften(textKnopf, textBlatt.hidden ? "Text zeigen" : "Text ausblenden");
             textKnopf.setAttribute("aria-expanded", String(!textBlatt.hidden));
             if (!textBlatt.hidden) textBlatt.scrollIntoView({ block: "start" });
           }
@@ -783,13 +803,13 @@
     function anhalten() {
       laeuft = false;
       Sprache.stimmeStopp();
-      start.textContent = "Weiter vorlesen";
+      Symbole.beschriften(start, "Weiter vorlesen");
     }
     function abspielen(neueNr) {
       nr = neueNr;
       laeuft = true;
       meldung.textContent = "";
-      start.textContent = "Anhalten";
+      Symbole.beschriften(start, "Anhalten");
       const satz = liste[nr];
       markieren(satz);
       satz.span.scrollIntoView({ block: "nearest" });
@@ -1272,6 +1292,11 @@
   window.LeseApp = { saetze }; // wird von der Prüfung der Texte benutzt
   window.addEventListener("hashchange", wegweiser);
   window.addEventListener("pagehide", Sprache.stopp);
+  Sprache.stimmeWaehlen(speicher.hilfen.stimme);
+  // Die Liste der Stimmen kommt bei manchen Browsern erst etwas später.
+  if (window.speechSynthesis && speechSynthesis.addEventListener) {
+    speechSynthesis.addEventListener("voiceschanged", () => { if (!hilfenFeld.hidden) hilfenZeigen(true); });
+  }
   hilfenAnwenden();
   wegweiser();
 })();

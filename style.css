@@ -244,6 +244,8 @@ select.feld { width: auto; }
 .kurz:empty { display: none; }
 @media (max-width: 520px) {
   .marke { font-size: 1.05rem; }
+  .moeglich .kreis { width: 52px; height: 52px; }
+  .hilfen-knopf .symbol { width: 1.25em; height: 1.25em; }
   .marke, .hilfen-knopf, .klasse-knopf { white-space: nowrap; }
   .hilfen-knopf, .klasse-knopf { padding: 8px 10px; font-size: .95rem; }
   .kopf-rechts { gap: 6px; }
@@ -265,6 +267,25 @@ select.feld { width: auto; }
 .stein { font-family: var(--lese); font-size: 1.5rem; min-width: 72px; }
 h1 + .meldung { margin: 14px 0; }
 .klein-info { color: var(--leise); font-size: 1rem; margin-top: 12px; }
+
+/* Symbole */
+.symbol { width: 1.35em; height: 1.35em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.knopf .symbol { margin-right: .45em; }
+.hilfen-knopf { display: inline-flex; align-items: center; gap: .4em; }
+.hilfen-knopf .symbol { width: 1.5em; height: 1.5em; }
+.moeglich .karte { display: grid; grid-template-columns: auto 1fr; column-gap: 16px; align-items: center; }
+.moeglich .kreis {
+  grid-row: span 2; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--akzent); color: var(--auf-akzent);
+}
+.moeglich .kreis .symbol { width: 36px; height: 36px; }
+.schlicht .moeglich .kreis { width: 44px; height: 44px; border-radius: 10px; }
+.schlicht .moeglich .kreis .symbol { width: 26px; height: 26px; }
+.regler-name { display: inline-flex; align-items: center; justify-content: center; }
+.regler-name .symbol { width: 30px; height: 30px; }
+.schrift-bild { font-weight: 700; font-size: 1.6rem; line-height: 1; }
+.schrift-bild small { font-size: .95rem; }
+#stimme { width: auto; max-width: min(15em, calc(100vw - 150px)); min-height: 48px; padding: 8px 10px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 

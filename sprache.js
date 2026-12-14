@@ -187,12 +187,29 @@ window.Sprache = (function () {
     if (synth.addEventListener) synth.addEventListener("voiceschanged", stimmenLaden);
   }
 
-  // Stimmen auf dem Gerät gehen vor: Sie melden meist jedes Wort und brauchen kein Internet.
-  function deutscheStimme() {
+  // Natürlich klingende Stimmen gehen vor (Edge: "Natural", Chrome: "Google", Apple: "Premium").
+  // Sie brauchen meist Internet. Dabei geht nur der Lesetext an den Anbieter, nie die Stimme des Kindes.
+  let gewuenscht = "";
+  function klangPunkte(s) {
+    return (/natural|neural|online/i.test(s.name) ? 8 : /premium|enhanced|erweitert/i.test(s.name) ? 7 : /google/i.test(s.name) ? 6 : 0)
+      + (/^de[-_]de/i.test(s.lang) ? 2 : 0) + (s.localService ? 1 : 0);
+  }
+  function deutscheStimmen() {
     if (!stimmen.length) stimmenLaden();
-    const deutsch = stimmen.filter(s => /^de([-_]|$)/i.test(s.lang));
-    const punkte = s => (s.localService ? 2 : 0) + (/^de[-_]de/i.test(s.lang) ? 1 : 0);
-    return deutsch.sort((a, b) => punkte(b) - punkte(a))[0] || null;
+    return stimmen.filter(s => /^de([-_]|$)/i.test(s.lang)).sort((a, b) => klangPunkte(b) - klangPunkte(a));
+  }
+  function deutscheStimme() {
+    const alle = deutscheStimmen();
+    return alle.find(s => s.name === gewuenscht) || alle[0] || null;
+  }
+  function stimmeWaehlen(name) { gewuenscht = name || ""; }
+  function stimmenListe() {
+    return deutscheStimmen().map(s => ({
+      name: s.name,
+      // "Microsoft Katja Online (Natural) - German (Germany)" wird zu "Katja"
+      kurz: s.name.replace(/^(Microsoft|Google|Apple)\s+/i, "").replace(/\s*(Online|[-–(]).*$/i, "").trim() + ({ "de-AT": " (Österreich)", "de-CH": " (Schweiz)" }[s.lang.replace("_", "-")] || "") || s.name,
+      natuerlich: klangPunkte(s) >= 6
+    }));
   }
 
   function stimmeStopp() {
@@ -200,10 +217,10 @@ window.Sprache = (function () {
     if (kannSprechen && (synth.speaking || synth.pending)) synth.cancel();
   }
 
-  function sprechen(text, { tempo = 1, beiWort, beiEnde, beiFehler } = {}) {
+  function sprechen(text, { tempo = 1, beiWort, beiEnde, beiFehler } = {}, ersatz) {
     const fehler = satz => { if (beiFehler) beiFehler(satz); };
     if (!kannSprechen) { fehler("Dieser Browser kann leider nicht vorlesen."); return; }
-    const stimme = deutscheStimme();
+    const stimme = ersatz || deutscheStimme();
     if (stimmen.length && !stimme) { fehler("Auf diesem Gerät fehlt eine deutsche Stimme."); return; }
     const lief = synth.speaking || synth.pending;
     stimmeStopp();
@@ -211,13 +228,44 @@ window.Sprache = (function () {
     aussage.lang = "de-DE";
     if (stimme) aussage.voice = stimme;
     aussage.rate = tempo;
-    let begonnen = false;
-    aussage.onstart = () => { begonnen = true; };
-    aussage.onboundary = e => {
-      if (laufend === aussage && beiWort && (!e.name || e.name === "word")) beiWort(e.charIndex);
+    let begonnen = false, gemeldet = false, uhr = 0;
+    // Manche Stimmen (z. B. Google) melden nicht, bei welchem Wort sie sind.
+    // Dann schätzt die App die Stelle aus der Länge der Wörter.
+    function schaetzen() {
+      const anfang = Date.now();
+      const plan = [];
+      let zeit = 0;
+      text.replace(/\S+/g, (wort, stelle) => {
+        plan.push([zeit, stelle]);
+        zeit += (wort.length * 62 + (/[.!?…]["“”»]?$/.test(wort) ? 380 : /[,;:–]$/.test(wort) ? 220 : 70)) / tempo;
+        return wort;
+      });
+      let zuletzt = -1;
+      uhr = setInterval(() => {
+        if (laufend !== aussage || gemeldet) { clearInterval(uhr); return; }
+        const vergangen = Date.now() - anfang + 250;
+        let i = zuletzt;
+        while (i + 1 < plan.length && plan[i + 1][0] <= vergangen) i++;
+        if (i !== zuletzt) { zuletzt = i; beiWort(plan[i][1]); }
+      }, 60);
+    }
+    aussage.onstart = () => {
+      begonnen = true;
+      if (beiWort) setTimeout(() => { if (laufend === aussage && !gemeldet) schaetzen(); }, 250);
     };
-    aussage.onend = () => { if (laufend === aussage) { laufend = null; if (beiEnde) beiEnde(); } };
-    aussage.onerror = () => { if (laufend === aussage) { laufend = null; fehler("Die Stimme macht gerade Pause. Probier es gleich noch mal."); } };
+    aussage.onboundary = e => {
+      if (laufend === aussage && beiWort && (!e.name || e.name === "word")) { gemeldet = true; beiWort(e.charIndex); }
+    };
+    aussage.onend = () => { clearInterval(uhr); if (laufend === aussage) { laufend = null; if (beiEnde) beiEnde(); } };
+    aussage.onerror = e => {
+      clearInterval(uhr);
+      if (laufend !== aussage || (e && (e.error === "interrupted" || e.error === "canceled"))) return;
+      laufend = null;
+      // Online-Stimmen brauchen Internet. Ohne Verbindung springt eine Stimme vom Gerät ein.
+      const vomGeraet = !begonnen && stimme && !stimme.localService && deutscheStimmen().find(s => s.localService);
+      if (vomGeraet) sprechen(text, { tempo, beiWort, beiEnde, beiFehler }, vomGeraet);
+      else fehler("Die Stimme macht gerade Pause. Probier es gleich noch mal.");
+    };
     laufend = aussage;
     const los = () => { if (laufend === aussage) synth.speak(aussage); };
     if (lief) setTimeout(los, 80); else los(); // direkt nach einem Abbruch brauchen manche Browser einen Moment
@@ -301,5 +349,5 @@ window.Sprache = (function () {
   function ohrStopp() { if (ohr) { ohr.abbrechen(); ohr = null; } }
   function stopp() { ohrStopp(); stimmeStopp(); }
 
-  return { vergleichen, sprechen, stimmeStopp, zuhoeren, stopp, kannSprechen, kannZuhoeren: Boolean(Erkennung) };
+  return { vergleichen, sprechen, stimmenListe, stimmeWaehlen, stimmeStopp, zuhoeren, stopp, kannSprechen, kannZuhoeren: Boolean(Erkennung) };
 })();
